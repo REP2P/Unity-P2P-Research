@@ -1,37 +1,36 @@
-﻿using LiteNetLib.Utils;
-using REP2P;
+﻿using REP2P;
 using UnityEngine;
 
 public static class BinaryExtensions
 {
-    public static void Put(this NetDataWriter writer, Vector3 value)
+    public static void Write(this P2PMessage message, Vector3 value)
     {
-        writer.Put(value.x);
-        writer.Put(value.y);
-        writer.Put(value.z);
+        message.Write(value.x);
+        message.Write(value.y);
+        message.Write(value.z);
     }
-    public static Vector3 GetVector3(this NetDataReader reader)
+    public static Vector3 ReadVector3(this P2PMessage message)
     {
-        return new Vector3(reader.GetFloat(), reader.GetFloat(), reader.GetFloat());
+        return new Vector3(message.ReadFloat(), message.ReadFloat(), message.ReadFloat());
     }
-    public static void Put(this NetDataWriter writer, Vector2 value)
+    public static void Write(this P2PMessage message, Vector2 value)
     {
-        writer.Put(value.x);
-        writer.Put(value.y);
+        message.Write(value.x);
+        message.Write(value.y);
     }
-    public static Vector2 GetVector2(this NetDataReader reader)
+    public static Vector2 ReadVector2(this P2PMessage message)
     {
-        return new Vector2(reader.GetFloat(), reader.GetFloat());
+        return new Vector2(message.ReadFloat(), message.ReadFloat());
     }
-    public static void Put(this NetDataWriter writer, Quaternion value)
+    public static void Write(this P2PMessage message, Quaternion value)
     {
-        writer.Put(value.x);
-        writer.Put(value.y);
-        writer.Put(value.z);
-        writer.Put(value.w);
+        message.Write(value.x);
+        message.Write(value.y);
+        message.Write(value.z);
+        message.Write(value.w);
     }
-    public static Quaternion GetQuaternion(this NetDataReader reader)
+    public static Quaternion ReadQuaternion(this P2PMessage message)
     {
-        return new Quaternion(reader.GetFloat(), reader.GetFloat(), reader.GetFloat(), reader.GetFloat());
+        return new Quaternion(message.ReadFloat(), message.ReadFloat(), message.ReadFloat(), message.ReadFloat());
     }
 }

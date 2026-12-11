@@ -1,8 +1,6 @@
-using LiteNetLib.Utils;
 using REP2P;
 using REP2P.Facepunch.Steamworks;
 using Steamworks;
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,40 +8,56 @@ namespace Networking
 {
     public class Networker : MonoBehaviour
     {
+        public enum MessageIds : int
+        {
+            Movement = 0,
+        }
         public static Networker Instance;
-        public Dictionary<Guid, PlayerNetwork> networkPlayers = new();
+        public Dictionary<string, PlayerNetwork> networkPlayers = new();
         public PlayerNetwork networkPlayerPrefab;
         public Transform localPlayerTransform;
+        public P2PClient Client { get; set; }
+        public SteamP2PClient SteamP2PClient { get; set; } = new SteamP2PClient();
         private void Start() {
+            Client = new P2PClient(SteamP2PClient);
             if (Instance) {
                 Destroy(gameObject);
                 return;
             }
             SteamClient.Init(480);
-            P2PLogger.Initialize(Debug.Log, Debug.Log, Debug.LogWarning, Debug.LogError);
+            P2PLogger.Initialize(Debug.Log, Debug.LogWarning, Debug.LogError, Debug.LogException);
             SteamMatchmaking.OnLobbyEntered += SteamMatchmaking_OnLobbyEntered;
-            P2PNetwork.Initialize(new P2PFacepunchService());
-            P2PNetwork.clientConnected += (connection) =>
+            Client.ClientConnected += (_, connection) =>
             {
-                if (!networkPlayers.ContainsKey(connection.guid))
+                if (!networkPlayers.ContainsKey(connection.Connection.Address))
                 {
                     var player = Instantiate(networkPlayerPrefab);
-                    networkPlayers.Add(connection.guid, player);
+                    networkPlayers.Add(connection.Connection.Address, player);
                 }
             };
-            P2PNetwork.clientDisconnected += P2PNetwork_clientDisconnected;
+            Client.ClientDisconnected += P2PNetwork_clientDisconnected;
             //P2PNetwork.
-            P2PNetwork.messageHandlers.Add(69, HandleMovePacket);
+            Client.MessageReceived += Client_MessageReceived;
             Instance = this;
             DontDestroyOnLoad(gameObject);
         }
 
-        private void P2PNetwork_clientDisconnected(P2PConnection obj)
+        private void Client_MessageReceived(object sender, P2PMessageReceivedEventArgs e)
         {
-            if (networkPlayers.ContainsKey(obj.guid))
+            switch (e.MessageId)
             {
-                Destroy(networkPlayers[obj.guid].gameObject);
-                networkPlayers.Remove(obj.guid);
+                case (int)MessageIds.Movement:
+                    HandleMovePacket(e.FromConnection, e.Message);
+                    break;
+            }
+        }
+
+        private void P2PNetwork_clientDisconnected(object sender, P2PClientDisconnectedEventArgs obj)
+        {
+            if (networkPlayers.ContainsKey(obj.Address))
+            {
+                Destroy(networkPlayers[obj.Address].gameObject);
+                networkPlayers.Remove(obj.Address);
             }
         }
 
@@ -59,50 +73,51 @@ namespace Networking
         {
             if(GUILayout.Button("Host")) HostGame();
             address = GUILayout.TextField(address);
-            if (GUILayout.Button("Connect")) P2PNetwork.JoinRoom(address);
+            if (GUILayout.Button("Connect")) Client.Connect(address);
 
             GUILayout.TextField(lobbyId);
             GUILayout.Label("NetId" + netInstanceId);
-            P2PNetwork.debug = GUILayout.Toggle(P2PNetwork.debug, "Debug");
+            //P2PNetwork.debug = GUILayout.Toggle(P2PNetwork.debug, "Debug");
 
-            if (GUILayout.Button("Disconnect")) P2PNetwork.Disconnect();
+            if (GUILayout.Button("Disconnect")) Client.Disconnect();
         }
 
         private void OnApplicationQuit() {
-            P2PNetwork.Disconnect();
+            Client.Disconnect();
         }
 
         public void HostGame() {
-            P2PNetwork.CreateRoom();
+            Client.CreateSession();
         }
         private string netInstanceId;
-        NetDataWriter writer = new();
         private void FixedUpdate() {
-            if (P2PNetwork.isHost)
+            if (Client.IsMasterClient)
             {
                 netInstanceId = GetInstanceID().ToString();
-                P2PNetwork.SetRoomData("net", netInstanceId);
+                Client.SetSessionData("net", netInstanceId);
             }
             else
             {
-                netInstanceId = P2PNetwork.GetRoomData("net");
+                netInstanceId = Client.GetSessionData("net");
             }
-            if (P2PNetwork.isConnected) {
-                P2PNetwork.Poll();
-                writer.Reset();
-                writer.Put(localPlayerTransform.position);
+            if (Client.IsConnected) {
+                Client.Update();
+                using(P2PMessage message = new P2PMessage((int)MessageIds.Movement))
+                {
+                    message.Write(localPlayerTransform.position);
 
-                P2PNetwork.SendToAll(69, writer, P2PSendMode.Unreliable);
+                    Client.SendToAll(message, new string[] {Client.Connection.Address}, P2PSendMode.Unreliable);
+                }
             }
         }
 
-        public static void HandleMovePacket(P2PConnection sender, int messageId, NetDataReader stream) {
-            if (!Instance.networkPlayers.ContainsKey(sender.guid))
+        private void HandleMovePacket(P2PConnection sender, P2PMessage message) {
+            if (!networkPlayers.ContainsKey(sender.Address))
             {
                 return;
             }
-            var pos = stream.GetVector3();
-            var player = Instance.networkPlayers[sender.guid];
+            var pos = message.ReadVector3();
+            var player = networkPlayers[sender.Address];
             player.transform.position = pos;
         }
     }
